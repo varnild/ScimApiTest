@@ -40,9 +40,9 @@ public class ScimService {
 	private ObjectMapper objectMapper;
 	
 	private String header = "{\n"
-			+ "    \"totalResults\": 5,\n"
-			+ "    \"itemsPerPage\": 5,\n"
-			+ "    \"startIndex\": 1,\n"
+			+ "    \"totalResults\": %d,\n"
+			+ "    \"itemsPerPage\": %d,\n"
+			+ "    \"startIndex\": %d,\n"
 			+ "    \"schemas\": [\n"
 			+ "        \"urn:ietf:params:scim:api:messages:2.0:ListResponse\"\n"
 			+ "    ],\n"
@@ -115,15 +115,27 @@ public class ScimService {
 		this.structureFileName = structureFileName;
 	}
 
-	public String getGroups() throws Exception {
+	public String getGroups(int startIndex, int count) throws Exception {
 		loadData();
-		StringBuffer sb = new StringBuffer();
-		int i = 0;
-		for(JsonNode groupDataNode : groupDataNodes ) {
-			sb.append(((i==0)? "" : ", ") + getGroup(groupDataNode.get("id").asText(), true));
-			i++;
+		// collect all group ids
+		java.util.List<String> allIds = new java.util.ArrayList<>();
+		for (JsonNode groupDataNode : groupDataNodes) {
+			allIds.add(groupDataNode.get("id").asText());
 		}
-		return String.format(header, sb.toString());
+		int totalResults = allIds.size();
+		// apply pagination: startIndex is 1-based per RFC 7644
+		int fromIndex = Math.max(0, startIndex - 1);
+		if (fromIndex >= totalResults) {
+			return String.format(header, totalResults, 0, startIndex, "");
+		}
+		int toIndex = Math.min(totalResults, fromIndex + count);
+		java.util.List<String> pageIds = allIds.subList(fromIndex, toIndex);
+		int itemsPerPage = pageIds.size();
+		StringBuffer sb = new StringBuffer();
+		for (int i = 0; i < pageIds.size(); i++) {
+			sb.append((i == 0 ? "" : ", ") + getGroup(pageIds.get(i), true));
+		}
+		return String.format(header, totalResults, itemsPerPage, startIndex, sb.toString());
 	}
 	
 	public String getGroup (String groupId, boolean alreadyLoaded) throws Exception {
@@ -212,13 +224,15 @@ public class ScimService {
 	
 	public String getUsers() throws Exception {
 		loadData();
+		int total = 0;
+		for (JsonNode ignored : userDataNodes) total++;
 		StringBuffer sb = new StringBuffer();
 		int i = 0;
 		for(JsonNode userDataNode : userDataNodes ) {
 			sb.append(((i==0)? "" : ", " ) + getUser(userDataNode.get("id").asText(), true));
 			i++;
 		}
-		return String.format(header, sb.toString());
+		return String.format(header, total, total, 1, sb.toString());
 	}
 	
 	public String getUser(String userId, boolean alreadyLoaded) throws Exception {
